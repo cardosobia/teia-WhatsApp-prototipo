@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TEIA — Arquitetura de Lembretes WhatsApp v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0f0d;
+    --surface: #111a15;
+    --surface2: #162019;
+    --border: #1e3028;
+    --green: #2ecc71;
+    --green-dim: #1a7a42;
+    --green-glow: rgba(46,204,113,0.12);
+    --amber: #f0a500;
+    --amber-dim: #7a5200;
+    --blue: #4fc3f7;
+    --blue-dim: #1a5a7a;
+    --red: #ff6b6b;
+    --red-dim: #7a2020;
+    --purple: #b39ddb;
+    --text: #e8f5e9;
+    --text-dim: #6b8f72;
+    --whatsapp: #25D366;
+    --meta: #1877F2;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(rgba(46,204,113,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(46,204,113,0.025) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none; z-index:0;
+  }
+  .container { max-width:1200px; margin:0 auto; padding:40px 24px; position:relative; z-index:1; }
+
+  /* Header */
+  header { display:flex; align-items:center; gap:16px; margin-bottom:56px; flex-wrap:wrap; }
+  .logo-badge {
+    width:48px; height:48px; background:var(--green); border-radius:12px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:22px; font-weight:800; color:var(--bg); flex-shrink:0;
+    box-shadow:0 0 28px rgba(46,204,113,0.4);
+  }
+  .header-text h1 { font-size:20px; font-weight:800; letter-spacing:-0.5px; }
+  .header-text p { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--green); letter-spacing:2px; text-transform:uppercase; margin-top:2px; }
+  .version-badge {
+    margin-left:auto;
+    display:inline-flex; align-items:center; gap:6px;
+    background:rgba(46,204,113,0.1); border:1px solid var(--green-dim);
+    border-radius:20px; padding:4px 14px;
+    font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--green);
+  }
+  .dot { width:6px; height:6px; background:var(--green); border-radius:50%; animation:blink 1.5s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* Section label */
+  .section-label {
+    font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:3px;
+    text-transform:uppercase; color:var(--green); margin-bottom:20px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .section-label::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  /* === CALLOUT === */
+  .callout {
+    border-radius:12px; padding:16px 20px;
+    font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1.7;
+    margin-bottom:32px; display:flex; gap:14px; align-items:flex-start;
+  }
+  .callout.info { background:rgba(79,195,247,0.07); border:1px solid var(--blue-dim); color:var(--blue); }
+  .callout.warn { background:rgba(240,165,0,0.07); border:1px solid var(--amber-dim); color:var(--amber); }
+  .callout.new  { background:rgba(46,204,113,0.07); border:1px solid var(--green-dim); color:var(--green); }
+  .callout-icon { font-size:18px; flex-shrink:0; margin-top:1px; }
+
+  /* === ARCHITECTURE === */
+  .arch { margin-bottom:64px; }
+
+  /* Big flow diagram */
+  .flow-diagram {
+    display:flex; flex-direction:column; gap:0;
+    position:relative;
+  }
+
+  .flow-row { display:grid; gap:12px; }
+  .flow-row-3 { grid-template-columns: repeat(3,1fr); }
+  .flow-row-2 { grid-template-columns: 1fr 1fr; }
+  .flow-row-1 { grid-template-columns: 1fr; }
+
+  .node {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:14px; padding:18px 20px;
+    position:relative; overflow:hidden;
+    transition:border-color 0.25s, transform 0.2s, box-shadow 0.25s;
+    cursor:default;
+  }
+  .node:hover { transform:translateY(-2px); }
+  .node::after {
+    content:''; position:absolute; inset:0; border-radius:14px;
+    opacity:0; transition:opacity 0.3s;
+  }
+  .node:hover::after { opacity:1; }
+
+  .node.green  { border-color:var(--green-dim); } .node.green::after  { background:var(--green-glow); }
+  .node.green:hover  { border-color:var(--green);  box-shadow:0 0 20px rgba(46,204,113,0.1); }
+  .node.amber  { border-color:var(--amber-dim); } .node.amber::after  { background:rgba(240,165,0,0.07); }
+  .node.amber:hover  { border-color:var(--amber); }
+  .node.blue   { border-color:var(--blue-dim);  } .node.blue::after   { background:rgba(79,195,247,0.07); }
+  .node.blue:hover   { border-color:var(--blue); }
+  .node.red    { border-color:var(--red-dim);   } .node.red::after    { background:rgba(255,107,107,0.07); }
+  .node.red:hover    { border-color:var(--red); }
+  .node.meta   { border-color:#1a3a6b; } .node.meta::after   { background:rgba(24,119,242,0.07); }
+  .node.meta:hover   { border-color:var(--meta); }
+  .node.wa     { border-color:#1a6b42; } .node.wa::after     { background:rgba(37,211,102,0.07); }
+  .node.wa:hover     { border-color:var(--whatsapp); }
+  .node.purple { border-color:#4a3d6b; } .node.purple::after { background:rgba(179,157,219,0.07); }
+  .node.purple:hover { border-color:var(--purple); }
+
+  .node.hero {
+    border-color:var(--green);
+    background:linear-gradient(135deg, var(--surface), #0c1a10);
+    box-shadow:0 0 40px rgba(46,204,113,0.12);
+  }
+
+  .node-icon  { font-size:26px; margin-bottom:8px; display:block; }
+  .node-title { font-size:13px; font-weight:700; margin-bottom:4px; line-height:1.3; }
+  .node.green  .node-title { color:var(--green); }
+  .node.amber  .node-title { color:var(--amber); }
+  .node.blue   .node-title { color:var(--blue); }
+  .node.red    .node-title { color:var(--red); }
+  .node.meta   .node-title { color:var(--meta); }
+  .node.wa     .node-title { color:var(--whatsapp); }
+  .node.purple .node-title { color:var(--purple); }
+  .node.hero   .node-title { color:var(--green); font-size:16px; }
+
+  .node-desc {
+    font-family:'JetBrains Mono',monospace; font-size:10px;
+    color:var(--text-dim); line-height:1.6;
+  }
+  .node-tag {
+    display:inline-block; font-family:'JetBrains Mono',monospace;
+    font-size:9px; padding:2px 8px; border-radius:20px; margin-top:10px;
+  }
+  .node.green  .node-tag { background:rgba(46,204,113,0.12);  color:var(--green); }
+  .node.amber  .node-tag { background:rgba(240,165,0,0.12);   color:var(--amber); }
+  .node.blue   .node-tag { background:rgba(79,195,247,0.12);  color:var(--blue); }
+  .node.red    .node-tag { background:rgba(255,107,107,0.12); color:var(--red); }
+  .node.meta   .node-tag { background:rgba(24,119,242,0.12);  color:var(--meta); }
+  .node.wa     .node-tag { background:rgba(37,211,102,0.12);  color:var(--whatsapp); }
+  .node.purple .node-tag { background:rgba(179,157,219,0.12); color:var(--purple); }
+
+  /* Connectors */
+  .connector {
+    display:flex; align-items:center; justify-content:center;
+    padding:10px 0; position:relative;
+  }
+  .connector::before {
+    content:''; position:absolute; left:50%; top:0; bottom:0;
+    width:2px;
+    background:linear-gradient(to bottom, transparent, var(--green-dim), transparent);
+  }
+  .connector-btn {
+    width:30px; height:30px;
+    background:var(--surface2); border:1px solid var(--green-dim);
+    border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:14px; z-index:1; position:relative;
+    animation:pulse 2.5s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(46,204,113,0.2)} 50%{box-shadow:0 0 0 8px rgba(46,204,113,0)} }
+
+  /* Label on connector */
+  .connector-label {
+    position:absolute; right:calc(50% + 22px);
+    font-family:'JetBrains Mono',monospace; font-size:9px;
+    color:var(--text-dim); white-space:nowrap;
+    background:var(--bg); padding:0 6px; border-radius:4px;
+  }
+  .connector-label.right {
+    right:auto; left:calc(50% + 22px);
+  }
+
+  /* Split connector */
+  .split-connector {
+    display:flex; align-items:flex-start; gap:0;
+    padding:10px 0;
+    position:relative;
+  }
+  .split-line {
+    flex:1; height:2px; margin-top:14px;
+    background:linear-gradient(90deg, transparent, var(--green-dim));
+  }
+  .split-line.rev {
+    background:linear-gradient(90deg, var(--green-dim), transparent);
+  }
+  .split-center {
+    display:flex; flex-direction:column; align-items:center; gap:0;
+  }
+  .split-v { width:2px; height:14px; background:var(--green-dim); margin:0 auto; }
+
+  /* === STEPS === */
+  .steps { display:grid; grid-template-columns:repeat(6,1fr); gap:0; margin-bottom:64px; position:relative; }
+  .steps::before {
+    content:''; position:absolute; top:24px; left:8%; right:8%; height:2px;
+    background:linear-gradient(90deg, var(--green-dim), var(--green), var(--green-dim));
+  }
+  .step { display:flex; flex-direction:column; align-items:center; text-align:center; padding:0 6px; position:relative; }
+  .step-circle {
+    width:48px; height:48px; border-radius:50%;
+    background:var(--surface); border:2px solid var(--green-dim);
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; margin-bottom:12px; position:relative; z-index:1;
+    transition:all 0.25s;
+  }
+  .step:hover .step-circle { border-color:var(--green); background:var(--green-glow); box-shadow:0 0 20px rgba(46,204,113,0.25); }
+  .step-title { font-size:11px; font-weight:700; margin-bottom:4px; }
+  .step-desc  { font-family:'JetBrains Mono',monospace; font-size:9px; color:var(--text-dim); line-height:1.5; }
+
+  /* === WHAT TO BUILD === */
+  .checklist { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:64px; }
+  .check-item {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:12px; padding:16px 18px;
+    display:flex; gap:12px; align-items:flex-start;
+    transition:border-color 0.2s;
+  }
+  .check-item:hover { border-color:var(--green-dim); }
+  .check-status { font-size:18px; flex-shrink:0; margin-top:1px; }
+  .check-title { font-size:13px; font-weight:700; margin-bottom:3px; }
+  .check-desc  { font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-dim); line-height:1.5; }
+  .badge-done { display:inline-block; font-family:'JetBrains Mono',monospace; font-size:8px; padding:1px 7px; border-radius:10px; background:rgba(46,204,113,0.12); color:var(--green); margin-left:6px; vertical-align:middle; }
+  .badge-todo { display:inline-block; font-family:'JetBrains Mono',monospace; font-size:8px; padding:1px 7px; border-radius:10px; background:rgba(240,165,0,0.12); color:var(--amber); margin-left:6px; vertical-align:middle; }
+
+  /* === CODE === */
+  .tabs { display:flex; gap:0; border-bottom:1px solid var(--border); overflow-x:auto; }
+  .tab {
+    font-family:'JetBrains Mono',monospace; font-size:11px; padding:10px 18px;
+    cursor:pointer; color:var(--text-dim); border-bottom:2px solid transparent;
+    transition:all 0.2s; white-space:nowrap; user-select:none;
+  }
+  .tab.active { color:var(--green); border-bottom-color:var(--green); }
+  .tab:hover:not(.active) { color:var(--text); }
+  .code-panel {
+    background:var(--surface); border:1px solid var(--border); border-top:none;
+    border-radius:0 0 12px 12px; padding:24px; display:none;
+    overflow-x:auto;
+  }
+  .code-panel.active { display:block; }
+  pre { font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1.85; color:var(--text-dim); white-space:pre; }
+  .kw{color:#bb86fc} .str{color:#a5d6a7} .num{color:var(--amber)} .fn{color:var(--blue)} .cm{color:#3a5a3a;font-style:italic} .var{color:var(--text)} .op{color:var(--green)} .dec{color:var(--red)}
+
+  /* === MESSAGE PREVIEW === */
+  .preview-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:64px; }
+  .phone {
+    background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:20px;
+  }
+  .phone-head { display:flex; align-items:center; gap:10px; padding-bottom:14px; border-bottom:1px solid var(--border); margin-bottom:14px; }
+  .phone-avatar { width:34px; height:34px; border-radius:50%; background:var(--whatsapp); display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }
+  .phone-name { font-size:12px; font-weight:700; }
+  .phone-status { font-family:'JetBrains Mono',monospace; font-size:9px; color:var(--whatsapp); }
+  .bubble {
+    background:#1a2e1e; border:1px solid #1e4028;
+    border-radius:4px 14px 14px 14px;
+    padding:12px 14px; font-family:'JetBrains Mono',monospace; font-size:11px;
+    color:var(--text); line-height:1.75;
+  }
+  .bubble .g { color:var(--green); } .bubble .a { color:var(--amber); } .bubble .d { color:var(--text-dim); }
+  .msg-time { font-family:'JetBrains Mono',monospace; font-size:9px; color:var(--text-dim); text-align:right; margin-top:6px; }
+
+  /* Responsive */
+  @media(max-width:768px) {
+    .flow-row-3,.flow-row-2,.steps,.checklist,.preview-grid { grid-template-columns:1fr; }
+    .steps::before { display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-badge">T</div>
+    <div class="header-text">
+      <h1>TEIA — Lembretes Automáticos via WhatsApp</h1>
+      <p>Arquitetura v2 · Meta API + Typebot + Nuxt</p>
+    </div>
+    <div class="version-badge"><span class="dot"></span> protótipo v2</div>
+  </header>
+
+  <!-- Callout: como o Typebot funciona -->
+  <div class="callout info">
+    <span class="callout-icon">💡</span>
+    <div>
+      <strong>Como o Typebot funciona com WhatsApp:</strong> o Typebot responde conversas iniciadas pelo aluno — ele não consegue iniciar mensagens proativamente. Para disparos automáticos, usamos a <strong>Meta Cloud API diretamente</strong> (com o mesmo app já aprovado que o Typebot usa). Se o aluno responder o lembrete, o Typebot assume a conversa normalmente.
+    </div>
+  </div>
+
+  <div class="callout warn">
+    <span class="callout-icon">⚠️</span>
+    <div>
+      <strong>Pré-requisito:</strong> as atividades ainda não têm campo <code>dueDate</code> no banco. É necessário adicionar esse campo ao modelo antes de implementar o serviço de lembretes.
+    </div>
+  </div>
+
+  <!-- Architecture -->
+  <div class="arch">
+    <div class="section-label">01 — Arquitetura do Sistema</div>
+    <div class="flow-diagram">
+
+      <!-- Layer 1: Fontes -->
+      <div class="flow-row flow-row-3">
+        <div class="node green">
+          <span class="node-icon">🍃</span>
+          <div class="node-title">MongoDB</div>
+          <div class="node-desc">Alunos (com phone),<br>cursos, módulos,<br>atividades + <em>dueDate</em> (novo)</div>
+          <span class="node-tag">banco de dados</span>
+        </div>
+        <div class="node amber">
+          <span class="node-icon">🖥️</span>
+          <div class="node-title">Nuxt 3 Server Plugin</div>
+          <div class="node-desc">Cron rodando dentro<br>do próprio servidor TEIA<br>via <code>server/plugins/</code></div>
+          <span class="node-tag">nuxt 3 · node-cron</span>
+        </div>
+        <div class="node blue">
+          <span class="node-icon">⚙️</span>
+          <div class="node-title">Configuração</div>
+          <div class="node-desc">Horário, dias de atraso<br>mínimo, frequência<br>máx. por aluno</div>
+          <span class="node-tag">.env · runtimeConfig</span>
+        </div>
+      </div>
+
+      <div class="connector">
+        <div class="connector-label">consulta + dispara</div>
+        <div class="connector-btn">↓</div>
+      </div>
+
+      <!-- Layer 2: Cron hero -->
+      <div class="flow-row flow-row-1">
+        <div class="node hero">
+          <span class="node-icon">⏰</span>
+          <div class="node-title">Serviço de Lembretes — Cron Job (08h00 diário)</div>
+          <div class="node-desc">
+            1. Busca atividades com <code>dueDate &lt; hoje</code> e sem entrega<br>
+            2. Filtra alunos não notificados nas últimas 24h<br>
+            3. Formata payload com template aprovado na Meta<br>
+            4. Envia via Meta Cloud API (1 msg/s para evitar bloqueio)<br>
+            5. Registra log de envio no MongoDB
+          </div>
+          <span class="node-tag">typescript · node-cron · America/Sao_Paulo</span>
+        </div>
+      </div>
+
+      <div class="connector">
+        <div class="connector-label right">disparo proativo</div>
+        <div class="connector-btn">↓</div>
+      </div>
+
+      <!-- Layer 3: Meta + Log -->
+      <div class="flow-row flow-row-3">
+        <div class="node purple">
+          <span class="node-icon">📋</span>
+          <div class="node-title">Fila com Rate Limit</div>
+          <div class="node-desc">1 msg por segundo<br>evita bloqueio da<br>Meta API</div>
+          <span class="node-tag">delay · queue</span>
+        </div>
+        <div class="node meta">
+          <span class="node-icon">📘</span>
+          <div class="node-title">Meta Cloud API</div>
+          <div class="node-desc">Mesmo app do Typebot<br>Template aprovado:<br><em>lembrete_atividade</em></div>
+          <span class="node-tag">graph.facebook.com/v19.0</span>
+        </div>
+        <div class="node green">
+          <span class="node-icon">📊</span>
+          <div class="node-title">ReminderLog</div>
+          <div class="node-desc">Novo modelo Mongoose<br>studentId · activityId<br>sentAt · status</div>
+          <span class="node-tag">auditoria · MongoDB</span>
+        </div>
+      </div>
+
+      <div class="connector">
+        <div class="connector-btn">↓</div>
+      </div>
+
+      <!-- Layer 4: Aluno recebe -->
+      <div class="flow-row flow-row-1">
+        <div class="node wa">
+          <span class="node-icon">📱</span>
+          <div class="node-title">Aluno recebe lembrete no WhatsApp</div>
+          <div class="node-desc">
+            Mensagem com nome, tarefa atrasada, dias de atraso e link direto · Se o aluno <strong>responder</strong> → Typebot assume a conversa normalmente
+          </div>
+          <span class="node-tag">template aprovado · typebot responde interações</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Steps -->
+  <div class="section-label">02 — Fluxo de Execução</div>
+  <div class="steps" style="margin-bottom:64px;">
+    <div class="step">
+      <div class="step-circle">⏱️</div>
+      <div class="step-title">Cron dispara</div>
+      <div class="step-desc">08h00<br>Brasília</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">🔍</div>
+      <div class="step-title">Consulta DB</div>
+      <div class="step-desc">dueDate &lt; hoje<br>sem entrega</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">🧹</div>
+      <div class="step-title">Filtra</div>
+      <div class="step-desc">Remove já<br>notificados 24h</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">✉️</div>
+      <div class="step-title">Monta payload</div>
+      <div class="step-desc">Template Meta<br>+ variáveis</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">📤</div>
+      <div class="step-title">Envia</div>
+      <div class="step-desc">Meta API<br>1 msg/s</div>
+    </div>
+    <div class="step">
+      <div class="step-circle">📝</div>
+      <div class="step-title">Loga</div>
+      <div class="step-desc">ReminderLog<br>no MongoDB</div>
+    </div>
+  </div>
+
+  <!-- O que precisa ser feito -->
+  <div class="section-label">03 — O Que Precisa Ser Construído</div>
+  <div class="checklist">
+    <div class="check-item">
+      <span class="check-status">✅</span>
+      <div>
+        <div class="check-title">Número WhatsApp dos alunos <span class="badge-done">já existe</span></div>
+        <div class="check-desc">Campo phone já está no modelo de usuário no MongoDB.</div>
+      </div>
+    </div>
+    <div class="check-item">
+      <span class="check-status">✅</span>
+      <div>
+        <div class="check-title">App Meta + Template aprovado <span class="badge-done">já existe</span></div>
+        <div class="check-desc">O mesmo app que o Typebot usa. Reutilizar credenciais (WHATSAPP_API_TOKEN, PHONE_NUMBER_ID).</div>
+      </div>
+    </div>
+    <div class="check-item">
+      <span class="check-status">✅</span>
+      <div>
+        <div class="check-title">Typebot configurado <span class="badge-done">já existe</span></div>
+        <div class="check-desc">Continua respondendo interações iniciadas pelo aluno. Nenhuma alteração necessária.</div>
+      </div>
+    </div>
+    <div class="check-item">
+      <span class="check-status">🔨</span>
+      <div>
+        <div class="check-title">Campo dueDate nas atividades <span class="badge-todo">criar</span></div>
+        <div class="check-desc">Adicionar campo dueDate: Date ao modelo Mongoose de Activity/Topic. Atualizar UI do admin para definir prazos.</div>
+      </div>
+    </div>
+    <div class="check-item">
+      <span class="check-status">🔨</span>
+      <div>
+        <div class="check-title">Modelo ReminderLog <span class="badge-todo">criar</span></div>
+        <div class="check-desc">Novo model Mongoose: studentId, activityId, sentAt, status. Evita reenvios e permite auditoria.</div>
+      </div>
+    </div>
+    <div class="check-item">
+      <span class="check-status">🔨</span>
+      <div>
+        <div class="check-title">Cron Job no Nuxt Server Plugin <span class="badge-todo">criar</span></div>
+        <div class="check-desc">Arquivo server/plugins/reminder.ts usando node-cron. Integra ao processo já existente do Nuxt.</div>
+      </div>
+    </div>
+    <div class="check-item">
+      <span class="check-status">🔨</span>
+      <div>
+        <div class="check-title">Serviço de envio Meta API <span class="badge-todo">criar</span></div>
+        <div class="check-desc">server/utils/whatsapp.ts — função que monta payload e chama graph.facebook.com com o template aprovado.</div>
+      </div>
+    </div>
+    <div class="check-item">
+      <span class="check-status">🔨</span>
+      <div>
+        <div class="check-title">Variáveis de ambiente <span class="badge-todo">configurar</span></div>
+        <div class="check-desc">WHATSAPP_API_TOKEN e WHATSAPP_PHONE_NUMBER_ID no .env do servidor (já existem no app Typebot).</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Message preview -->
+  <div class="section-label">04 — Prévia da Mensagem</div>
+  <div class="preview-grid">
+    <div class="phone">
+      <div class="phone-head">
+        <div class="phone-avatar">🌿</div>
+        <div>
+          <div class="phone-name">Portal TEIA</div>
+          <div class="phone-status">● online</div>
+        </div>
+      </div>
+      <div class="bubble">
+        Olá, <span class="g">Maria</span>! 👋<br><br>
+        Você tem <span class="a">1 atividade atrasada</span><br>
+        no Portal TEIA:<br><br>
+        📝 <span class="g">Módulo 2 — Questionário</span><br>
+        <span class="d">Prazo: 28/02/2026</span><br>
+        <span class="a">⚠️ 5 dias de atraso</span><br><br>
+        Acesse e envie sua resposta:<br>
+        <span class="g">teia.ipe.org.br/atividade/123</span><br><br>
+        <span class="d">Qualquer dúvida, fale com<br>seu tutor. 💚</span>
+      </div>
+      <div class="msg-time">08:02 ✓✓</div>
+    </div>
+    <div class="phone">
+      <div class="phone-head">
+        <div class="phone-avatar">🌿</div>
+        <div>
+          <div class="phone-name">Portal TEIA</div>
+          <div class="phone-status">● online</div>
+        </div>
+      </div>
+      <div class="bubble">
+        Oi, <span class="g">João</span>! 🌱<br><br>
+        Você tem <span class="a">2 atividades atrasadas</span><br>
+        no Portal TEIA:<br><br>
+        📝 <span class="g">Módulo 1 — Fórum</span><br>
+        <span class="d">Prazo: 25/02 · </span><span class="a">8 dias</span><br><br>
+        📝 <span class="g">Módulo 2 — Leitura</span><br>
+        <span class="d">Prazo: 01/03 · </span><span class="a">3 dias</span><br><br>
+        Acesse o portal:<br>
+        <span class="g">teia.ipe.org.br/meu-painel</span><br><br>
+        <span class="d">Conte com a gente! 💚</span>
+      </div>
+      <div class="msg-time">08:03 ✓✓</div>
+    </div>
+  </div>
+
+  <!-- Code -->
+  <div class="section-label">05 — Código Protótipo</div>
+  <div class="tabs">
+    <div class="tab active" onclick="show('plugin')">server/plugins/reminder.ts</div>
+    <div class="tab" onclick="show('model')">server/models/reminder-log.ts</div>
+    <div class="tab" onclick="show('query')">server/utils/overdue.ts</div>
+    <div class="tab" onclick="show('send')">server/utils/whatsapp.ts</div>
+    <div class="tab" onclick="show('env')">.env</div>
+  </div>
+
+  <div id="p-plugin" class="code-panel active"><pre><span class="cm">// server/plugins/reminder.ts
+// Nuxt 3 server plugin — roda quando o servidor inicia</span>
+<span class="kw">import</span> <span class="var">cron</span> <span class="kw">from</span> <span class="str">'node-cron'</span>
+<span class="kw">import</span> { <span class="var">getOverdueStudents</span> } <span class="kw">from</span> <span class="str">'../utils/overdue'</span>
+<span class="kw">import</span> { <span class="var">sendWhatsAppTemplate</span> } <span class="kw">from</span> <span class="str">'../utils/whatsapp'</span>
+<span class="kw">import</span> { <span class="var">ReminderLog</span> } <span class="kw">from</span> <span class="str">'../models/reminder-log'</span>
+
+<span class="kw">export default</span> <span class="fn">defineNitroPlugin</span>((<span class="var">nitroApp</span>) => {
+  <span class="cm">// Roda todo dia às 08:00 no horário de Brasília</span>
+  <span class="var">cron</span>.<span class="fn">schedule</span>(<span class="str">'0 8 * * *'</span>, <span class="kw">async</span> () => {
+    <span class="var">console</span>.<span class="fn">log</span>(<span class="str">`[TEIA Reminder] 🔔 Iniciando: ${new Date().toISOString()}`</span>)
+
+    <span class="kw">const</span> <span class="var">students</span> = <span class="kw">await</span> <span class="fn">getOverdueStudents</span>()
+    <span class="var">console</span>.<span class="fn">log</span>(<span class="str">`[TEIA Reminder] 📋 ${students.length} alunos com tarefas atrasadas`</span>)
+
+    <span class="kw">for</span> (<span class="kw">const</span> <span class="var">student</span> <span class="kw">of</span> <span class="var">students</span>) {
+      <span class="kw">try</span> {
+        <span class="cm">// Verifica se já foi notificado nas últimas 24h</span>
+        <span class="kw">const</span> <span class="var">recentLog</span> = <span class="kw">await</span> <span class="var">ReminderLog</span>.<span class="fn">findOne</span>({
+          <span class="var">studentId</span>: <span class="var">student</span>.<span class="var">_id</span>,
+          <span class="var">sentAt</span>: { <span class="op">$gte</span>: <span class="kw">new</span> <span class="fn">Date</span>(<span class="fn">Date</span>.<span class="fn">now</span>() - <span class="num">24</span> * <span class="num">60</span> * <span class="num">60</span> * <span class="num">1000</span>) }
+        })
+        <span class="kw">if</span> (<span class="var">recentLog</span>) <span class="kw">continue</span>
+
+        <span class="kw">const</span> <span class="var">result</span> = <span class="kw">await</span> <span class="fn">sendWhatsAppTemplate</span>(<span class="var">student</span>)
+
+        <span class="kw">await</span> <span class="var">ReminderLog</span>.<span class="fn">create</span>({
+          <span class="var">studentId</span>: <span class="var">student</span>.<span class="var">_id</span>,
+          <span class="var">sentAt</span>: <span class="kw">new</span> <span class="fn">Date</span>(),
+          <span class="var">status</span>: <span class="var">result</span>.<span class="var">success</span> ? <span class="str">'sent'</span> : <span class="str">'failed'</span>,
+          <span class="var">activities</span>: <span class="var">student</span>.<span class="var">overdueActivities</span>.<span class="fn">map</span>(<span class="var">a</span> => <span class="var">a</span>.<span class="var">_id</span>)
+        })
+
+        <span class="cm">// Rate limit: 1 mensagem por segundo</span>
+        <span class="kw">await</span> <span class="kw">new</span> <span class="fn">Promise</span>(<span class="var">r</span> => <span class="fn">setTimeout</span>(<span class="var">r</span>, <span class="num">1000</span>))
+
+      } <span class="kw">catch</span> (<span class="var">err</span>) {
+        <span class="var">console</span>.<span class="fn">error</span>(<span class="str">`[TEIA Reminder] ❌ Erro para ${student.name}:`</span>, <span class="var">err</span>)
+      }
+    }
+
+    <span class="var">console</span>.<span class="fn">log</span>(<span class="str">'[TEIA Reminder] ✅ Ciclo finalizado'</span>)
+  }, { <span class="var">timezone</span>: <span class="str">'America/Sao_Paulo'</span> })
+})</pre></div>
+
+  <div id="p-model" class="code-panel"><pre><span class="cm">// server/models/reminder-log.ts
+// Novo modelo Mongoose — registra cada lembrete enviado</span>
+<span class="kw">import</span> { <span class="var">Schema</span>, <span class="var">model</span> } <span class="kw">from</span> <span class="str">'mongoose'</span>
+
+<span class="kw">const</span> <span class="var">ReminderLogSchema</span> = <span class="kw">new</span> <span class="fn">Schema</span>({
+  <span class="var">studentId</span>:  { <span class="var">type</span>: <span class="var">Schema</span>.<span class="var">Types</span>.<span class="var">ObjectId</span>, <span class="var">ref</span>: <span class="str">'User'</span>, <span class="var">required</span>: <span class="kw">true</span> },
+  <span class="var">activities</span>: [{ <span class="var">type</span>: <span class="var">Schema</span>.<span class="var">Types</span>.<span class="var">ObjectId</span>, <span class="var">ref</span>: <span class="str">'Activity'</span> }],
+  <span class="var">sentAt</span>:     { <span class="var">type</span>: <span class="var">Date</span>, <span class="var">default</span>: <span class="var">Date</span>.<span class="var">now</span> },
+  <span class="var">status</span>:     { <span class="var">type</span>: <span class="var">String</span>, <span class="var">enum</span>: [<span class="str">'sent'</span>, <span class="str">'failed'</span>], <span class="var">default</span>: <span class="str">'sent'</span> },
+  <span class="var">messageId</span>:  { <span class="var">type</span>: <span class="var">String</span> }  <span class="cm">// ID retornado pela Meta API</span>
+}, { <span class="var">timestamps</span>: <span class="kw">true</span> })
+
+<span class="cm">// Index para consulta rápida por aluno + data</span>
+<span class="var">ReminderLogSchema</span>.<span class="fn">index</span>({ <span class="var">studentId</span>: <span class="num">1</span>, <span class="var">sentAt</span>: <span class="op">-1</span> })
+
+<span class="kw">export const</span> <span class="var">ReminderLog</span> = <span class="fn">model</span>(<span class="str">'ReminderLog'</span>, <span class="var">ReminderLogSchema</span>)
+
+<span class="cm">// ── Adicionar dueDate ao modelo existente de Activity ──────────────</span>
+<span class="cm">// No seu model atual (ex: server/models/activity.ts), adicionar:</span>
+<span class="cm">//   dueDate:   { type: Date },</span>
+<span class="cm">//   submitted: { type: Boolean, default: false }</span></pre></div>
+
+  <div id="p-query" class="code-panel"><pre><span class="cm">// server/utils/overdue.ts
+// Busca alunos com atividades atrasadas e não entregues</span>
+<span class="kw">import</span> { <span class="var">Activity</span> } <span class="kw">from</span> <span class="str">'../models/activity'</span>  <span class="cm">// seu model existente</span>
+
+<span class="kw">export async function</span> <span class="fn">getOverdueStudents</span>() {
+  <span class="kw">const</span> <span class="var">now</span> = <span class="kw">new</span> <span class="fn">Date</span>()
+
+  <span class="kw">return</span> <span class="var">Activity</span>.<span class="fn">aggregate</span>([
+    {
+      <span class="cm">// 1. Atividades com prazo vencido</span>
+      <span class="op">$match</span>: { <span class="var">dueDate</span>: { <span class="op">$lt</span>: <span class="var">now</span> }, <span class="var">active</span>: <span class="kw">true</span> }
+    },
+    {
+      <span class="cm">// 2. Junta com progresso de alunos que não entregaram</span>
+      <span class="op">$lookup</span>: {
+        <span class="var">from</span>: <span class="str">'studentprogresses'</span>,
+        <span class="var">let</span>: { <span class="var">actId</span>: <span class="str">'$_id'</span> },
+        <span class="var">pipeline</span>: [
+          { <span class="op">$match</span>: { <span class="op">$expr</span>: { <span class="op">$eq</span>: [<span class="str">'$activityId'</span>, <span class="str">'$$actId'</span>] }, <span class="var">submitted</span>: <span class="kw">false</span> } },
+          { <span class="op">$lookup</span>: { <span class="var">from</span>: <span class="str">'users'</span>, <span class="var">localField</span>: <span class="str">'studentId'</span>, <span class="var">foreignField</span>: <span class="str">'_id'</span>, <span class="var">as</span>: <span class="str">'student'</span> } },
+          { <span class="op">$unwind</span>: <span class="str">'$student'</span> },
+          { <span class="op">$match</span>: { <span class="str">'student.phone'</span>: { <span class="op">$exists</span>: <span class="kw">true</span>, <span class="op">$ne</span>: <span class="kw">null</span> } } }
+        ],
+        <span class="var">as</span>: <span class="str">'pending'</span>
+      }
+    },
+    { <span class="op">$unwind</span>: <span class="str">'$pending'</span> },
+    {
+      <span class="cm">// 3. Agrupa por aluno — um aluno pode ter N tarefas atrasadas</span>
+      <span class="op">$group</span>: {
+        <span class="var">_id</span>: <span class="str">'$pending.student._id'</span>,
+        <span class="var">name</span>:  { <span class="op">$first</span>: <span class="str">'$pending.student.name'</span> },
+        <span class="var">phone</span>: { <span class="op">$first</span>: <span class="str">'$pending.student.phone'</span> },
+        <span class="var">overdueActivities</span>: {
+          <span class="op">$push</span>: {
+            <span class="var">_id</span>:       <span class="str">'$_id'</span>,
+            <span class="var">title</span>:    <span class="str">'$title'</span>,
+            <span class="var">dueDate</span>:  <span class="str">'$dueDate'</span>,
+            <span class="var">daysLate</span>: { <span class="op">$floor</span>: { <span class="op">$divide</span>: [{ <span class="op">$subtract</span>: [<span class="var">now</span>, <span class="str">'$dueDate'</span>] }, <span class="num">86400000</span>] } },
+            <span class="var">link</span>:     { <span class="op">$concat</span>: [<span class="str">'https://teia.ipe.org.br/atividade/'</span>, { <span class="op">$toString</span>: <span class="str">'$_id'</span> }] }
+          }
+        }
+      }
+    }
+  ])
+}</pre></div>
+
+  <div id="p-send" class="code-panel"><pre><span class="cm">// server/utils/whatsapp.ts
+// Envia template aprovado pela Meta Cloud API</span>
+<span class="kw">const</span> <span class="var">TOKEN</span>    = <span class="var">process</span>.<span class="var">env</span>.<span class="var">WHATSAPP_API_TOKEN</span>
+<span class="kw">const</span> <span class="var">PHONE_ID</span> = <span class="var">process</span>.<span class="var">env</span>.<span class="var">WHATSAPP_PHONE_NUMBER_ID</span>
+<span class="kw">const</span> <span class="var">BASE_URL</span> = <span class="str">`https://graph.facebook.com/v19.0/${PHONE_ID}/messages`</span>
+
+<span class="kw">export async function</span> <span class="fn">sendWhatsAppTemplate</span>(<span class="var">student</span>) {
+  <span class="kw">const</span> <span class="var">acts</span> = <span class="var">student</span>.<span class="var">overdueActivities</span>
+
+  <span class="cm">// Formata lista de atividades para o template</span>
+  <span class="kw">const</span> <span class="var">activityList</span> = <span class="var">acts</span>
+    .<span class="fn">map</span>(<span class="var">a</span> => <span class="str">`📝 ${a.title} — ${a.daysLate} dia(s) de atraso`</span>)
+    .<span class="fn">join</span>(<span class="str">'\n'</span>)
+
+  <span class="kw">const</span> <span class="var">payload</span> = {
+    <span class="var">messaging_product</span>: <span class="str">'whatsapp'</span>,
+    <span class="var">to</span>: <span class="var">student</span>.<span class="var">phone</span>,   <span class="cm">// formato: "5562999998888"</span>
+    <span class="var">type</span>: <span class="str">'template'</span>,
+    <span class="var">template</span>: {
+      <span class="var">name</span>: <span class="str">'lembrete_atividade_atrasada'</span>,  <span class="cm">// nome aprovado na Meta</span>
+      <span class="var">language</span>: { <span class="var">code</span>: <span class="str">'pt_BR'</span> },
+      <span class="var">components</span>: [{
+        <span class="var">type</span>: <span class="str">'body'</span>,
+        <span class="var">parameters</span>: [
+          { <span class="var">type</span>: <span class="str">'text'</span>, <span class="var">text</span>: <span class="var">student</span>.<span class="var">name</span> },        <span class="cm">// {{1}} nome do aluno</span>
+          { <span class="var">type</span>: <span class="str">'text'</span>, <span class="var">text</span>: <span class="fn">String</span>(<span class="var">acts</span>.<span class="var">length</span>) },   <span class="cm">// {{2}} qtd atividades</span>
+          { <span class="var">type</span>: <span class="str">'text'</span>, <span class="var">text</span>: <span class="var">activityList</span> },          <span class="cm">// {{3}} lista formatada</span>
+          { <span class="var">type</span>: <span class="str">'text'</span>, <span class="var">text</span>: <span class="var">acts</span>[<span class="num">0</span>].<span class="var">link</span> }            <span class="cm">// {{4}} link principal</span>
+        ]
+      }]
+    }
+  }
+
+  <span class="kw">const</span> <span class="var">res</span> = <span class="kw">await</span> <span class="fn">fetch</span>(<span class="var">BASE_URL</span>, {
+    <span class="var">method</span>: <span class="str">'POST'</span>,
+    <span class="var">headers</span>: { <span class="str">'Authorization'</span>: <span class="str">`Bearer ${TOKEN}`</span>, <span class="str">'Content-Type'</span>: <span class="str">'application/json'</span> },
+    <span class="var">body</span>: <span class="var">JSON</span>.<span class="fn">stringify</span>(<span class="var">payload</span>)
+  })
+
+  <span class="kw">const</span> <span class="var">data</span> = <span class="kw">await</span> <span class="var">res</span>.<span class="fn">json</span>()
+  <span class="kw">if</span> (!<span class="var">res</span>.<span class="var">ok</span>) {
+    <span class="var">console</span>.<span class="fn">error</span>(<span class="str">'[WhatsApp] Erro:'</span>, <span class="var">data</span>)
+    <span class="kw">return</span> { <span class="var">success</span>: <span class="kw">false</span> }
+  }
+  <span class="kw">return</span> { <span class="var">success</span>: <span class="kw">true</span>, <span class="var">messageId</span>: <span class="var">data</span>.<span class="var">messages</span>?.[<span class="num">0</span>]?.<span class="var">id</span> }
+}</pre></div>
+
+  <div id="p-env" class="code-panel"><pre><span class="cm"># .env — variáveis necessárias (já existem no seu app Typebot)</span>
+
+<span class="cm"># Credenciais Meta (mesmo app do Typebot)</span>
+<span class="var">WHATSAPP_API_TOKEN</span><span class="op">=</span><span class="str">EAAxxxxxxxxxxxxx</span>
+<span class="var">WHATSAPP_PHONE_NUMBER_ID</span><span class="op">=</span><span class="str">1234567890</span>
+
+<span class="cm"># Nome do template aprovado na Meta</span>
+<span class="var">WHATSAPP_TEMPLATE_NAME</span><span class="op">=</span><span class="str">lembrete_atividade_atrasada</span>
+
+<span class="cm"># MongoDB (já existente)</span>
+<span class="var">MONGODB_URI</span><span class="op">=</span><span class="str">mongodb://...</span>
+
+<span class="cm"># nuxt.config.ts — expor para o servidor Nitro</span>
+<span class="cm"># runtimeConfig: {</span>
+<span class="cm">#   whatsappToken:    process.env.WHATSAPP_API_TOKEN,</span>
+<span class="cm">#   whatsappPhoneId:  process.env.WHATSAPP_PHONE_NUMBER_ID,</span>
+<span class="cm"># }</span>
+
+<span class="cm"># Instalar dependência:</span>
+<span class="cm"># yarn add node-cron</span>
+<span class="cm"># yarn add -D @types/node-cron</span></pre></div>
+
+</div>
+
+<script>
+function show(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'))
+  document.querySelectorAll('.code-panel').forEach(p => p.classList.remove('active'))
+  event.target.classList.add('active')
+  document.getElementById('p-' + name).classList.add('active')
+}
+</script>
+</body>
+</html>
